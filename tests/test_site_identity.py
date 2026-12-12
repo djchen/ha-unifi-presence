@@ -254,7 +254,7 @@ async def test_preflight_rejects_duplicate_normalized_targets(hass: HomeAssistan
     assert dict(registry.entities) == before
 
 
-async def test_read_only_preflight_and_metadata(hass: HomeAssistant):
+async def test_read_only_preflight_and_metadata(hass: HomeAssistant, tracker_metadata):
     """Every entry-owned record migrates with only registry identity metadata changed."""
     entry = add_mock_config_entry(hass, unique_id=OLD_ID)
     registry = er.async_get(hass)
@@ -268,8 +268,7 @@ async def test_read_only_preflight_and_metadata(hass: HomeAssistant):
             record.entity_id,
             name="My name",
             icon="mdi:phone",
-            area_id="area",
-            labels={"label"},
+            **tracker_metadata,
             hidden_by=er.RegistryEntryHider.USER,
             disabled_by=er.RegistryEntryDisabler.USER,
         )

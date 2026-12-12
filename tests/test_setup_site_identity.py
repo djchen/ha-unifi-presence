@@ -26,7 +26,7 @@ from .site_identity_helpers import MAC, NEW_ID, OLD_ID, PATCH_CONTROLLER, networ
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 
-async def test_real_reload_preserves_tracker_identity_and_metadata(hass: HomeAssistant):
+async def test_real_reload_preserves_tracker_identity_and_metadata(hass: HomeAssistant, label_registry):
     """Pre-upgrade entities survive with registry IDs and user customizations intact."""
     entry = add_mock_config_entry(hass, unique_id=OLD_ID)
     controller = network_11_controller()
@@ -47,7 +47,8 @@ async def test_real_reload_preserves_tracker_identity_and_metadata(hass: HomeAss
         entity_id = registry.async_get_entity_id("device_tracker", DOMAIN, f"{OLD_ID}-{MAC}")
         assert entity_id is not None
         registry.async_update_entity_options(entity_id, "device_tracker", {"associated_zone": "zone.home"})
-        before = registry.async_update_entity(entity_id, name="My phone", icon="mdi:phone", labels={"important"})
+        label = label_registry.async_create("Important")
+        before = registry.async_update_entity(entity_id, name="My phone", icon="mdi:phone", labels={label.label_id})
         retained = registry.async_get_or_create(
             "device_tracker", DOMAIN, f"{OLD_ID}-11:22:33:44:55:66", config_entry=entry
         )
