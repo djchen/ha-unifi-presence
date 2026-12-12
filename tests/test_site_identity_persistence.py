@@ -37,7 +37,7 @@ async def _load_persistent_registry(hass: HomeAssistant) -> er.EntityRegistry:
     return registry
 
 
-def _customized_trackers(registry, entry):
+def _customized_trackers(registry, entry, tracker_metadata):
     """Seed selected and disabled/absent trackers with user customizations."""
     records = []
     for index, mac in enumerate((MAC, "11:22:33:44:55:66")):
@@ -48,8 +48,7 @@ def _customized_trackers(registry, entry):
                 record.entity_id,
                 name=f"My phone {index}",
                 icon="mdi:phone",
-                area_id="my_area",
-                labels={"important"},
+                **tracker_metadata,
                 hidden_by=er.RegistryEntryHider.USER,
                 disabled_by=er.RegistryEntryDisabler.USER if index else None,
             )
@@ -70,11 +69,13 @@ def _assert_preserved_trackers(registry, entry, records):
 
 
 @pytest.mark.parametrize("completed", [0, 1, 2])
-async def test_entry_only_save_restarts_preserve_entities(hass: HomeAssistant, hass_storage, completed):
+async def test_entry_only_save_restarts_preserve_entities(
+    hass: HomeAssistant, hass_storage, completed, tracker_metadata
+):
     """The 1s entry save can survive a crash before the 10s registry save."""
     entry = add_mock_config_entry(hass, unique_id=OLD_ID)
     registry = await _load_persistent_registry(hass)
-    records = _customized_trackers(registry, entry)
+    records = _customized_trackers(registry, entry, tracker_metadata)
     # This is the pre-upgrade registry on disk, not the current in-memory data.
     await registry._store.async_save(registry._data_to_save())
     old_registry = deepcopy(hass_storage[er.STORAGE_KEY])
@@ -121,11 +122,11 @@ async def test_entry_only_save_restarts_preserve_entities(hass: HomeAssistant, h
             await restarted.async_stop(force=True)
 
 
-async def test_registry_first_save_restarts_preserve_entities(hass: HomeAssistant, hass_storage):
+async def test_registry_first_save_restarts_preserve_entities(hass: HomeAssistant, hass_storage, tracker_metadata):
     """New registry plus old unmarked entry still requires fresh identity evidence."""
     entry = add_mock_config_entry(hass, unique_id=OLD_ID)
     registry = await _load_persistent_registry(hass)
-    records = _customized_trackers(registry, entry)
+    records = _customized_trackers(registry, entry, tracker_metadata)
     await hass.config_entries._store.async_save(hass.config_entries._data_to_save())
     old_entry_store = deepcopy(hass_storage["core.config_entries"])
     with patch(PATCH_CONTROLLER, return_value=network_11_controller()):

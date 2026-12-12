@@ -62,6 +62,15 @@ REAUTH_CONFIRM_INPUT = {
 # ── Shared mock factories ────────────────────────────────────────────────
 
 
+@pytest.fixture
+def tracker_metadata(area_registry, label_registry):
+    """Create valid registry references for customized trackers."""
+    return {
+        "area_id": area_registry.async_create("Office").id,
+        "labels": {label_registry.async_create("Important").label_id},
+    }
+
+
 def _make_mock_client(
     mac: str,
     name: str = "",
