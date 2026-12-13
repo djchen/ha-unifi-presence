@@ -7,7 +7,7 @@ requires-python = ">=3.14.5"
 
 [dependency-groups]
 dev = [
-    "aiounifi==102",
+    "aiounifi==103",
     "mypy",
     "prek==0.6.0",
     "pytest",
