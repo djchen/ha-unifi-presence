@@ -217,7 +217,7 @@ wheels = [
 
 [[package]]
 name = "aiounifi"
-version = "103"
+version = "105"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -225,9 +225,9 @@ dependencies = [
     { name = "pyotp" },
     { name = "segno" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f3/58/d30304333cbc620b06b82fbc70321ccc94a5623390491717559913ffb680/aiounifi-103.tar.gz", hash = "sha256:4afdc45e122c2125fb823c8a76e5aab1bb83e0161d8c5d305b32a046c76cc280", size = 110532, upload-time = "2026-11-30T17:53:49.862Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/07/5d/a0144e029e68bf8e0d7c575b73227c6709b0a99fbdb278a7c7dde1310616/aiounifi-105.tar.gz", hash = "sha256:fa34aa05faff6767f678e9e3d15954ca25e42e7cc728093ff9f4ff11dfd5eba8", size = 122010, upload-time = "2026-12-08T21:47:43.959Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/94/2e/8cb0fc7174b652b39ed1835ad96c07d2308cf5f3354531ac022b33099cbd/aiounifi-103-py3-none-any.whl", hash = "sha256:aeeb366aa47b16753a75aa535ff2d69c341e7378a9efbce5ec9bda2fb5b2283b", size = 89310, upload-time = "2026-11-30T17:53:48.332Z" },
+    { url = "https://files.pythonhosted.org/packages/94/2a/71bcdf4558649b8acb8027419c8f2bf399d48bd9a57610d67c79cdffd2aa/aiounifi-105-py3-none-any.whl", hash = "sha256:f914f3cb0b8428c784a47ccb29656bef0e61b299ba49c33ff2ba9c706acd5980", size = 90879, upload-time = "2026-12-08T21:47:42.808Z" },
 ]
 
 [[package]]
@@ -1067,7 +1067,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "aiounifi", specifier = "==103" },
+    { name = "aiounifi", specifier = "==105" },
     { name = "mypy" },
     { name = "prek", specifier = "==0.6.0" },
     { name = "pytest" },
