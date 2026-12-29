@@ -42,16 +42,20 @@ async def _async_reconcile_site_identity(
     try:
         sites = await coordinator.async_fetch_identity_sites()
     except UNIFI_AUTH_EXCEPTIONS:
+        coordinator.async_set_connection_error(None)
         raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="credentials_rejected") from None
-    except UNIFI_COMMUNICATION_EXCEPTIONS:
+    except UNIFI_COMMUNICATION_EXCEPTIONS as err:
+        coordinator.async_set_connection_error(err)
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="cannot_connect",
             translation_placeholders={"host": str(original_data["host"])},
         ) from None
     except SiteSnapshotError:
+        coordinator.async_set_connection_error(None)
         raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="cannot_verify_site_identity") from None
 
+    coordinator.async_set_connection_error(None)
     # The fetch checks shutdown before returning; keep validation and commit synchronous.
     # Validate even empty/no-candidate responses before loading runtime.
     if not entry_snapshot_matches(hass, entry, original_unique_id, original_data):
@@ -141,12 +145,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnifiPresenceConfigEntry
 
         if verify_identity:
             await _async_reconcile_site_identity(hass, entry, coordinator, original_unique_id, original_data)
+        else:
+            coordinator.async_set_connection_error(None)
 
         # Create WebSocket for real-time presence updates
         websocket = UnifiPresenceWebsocket(
             hass,
             lambda: coordinator.controller,
             coordinator.process_message,
+            coordinator.async_sync_connection_issue,
         )
         coordinator.websocket = websocket
 

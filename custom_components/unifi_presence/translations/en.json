@@ -128,6 +128,12 @@
       "controllers": "Configured controllers"
     }
   },
+  "issues": {
+    "controller_unreachable": {
+      "title": "UniFi controller unavailable for {title}",
+      "description": "UniFi Presence cannot get presence updates from the controller at {host}. Check that UniFi Network is running and that Home Assistant can reach the configured host and port.\n\nUniFi Presence retries automatically. This warning clears when updates resume."
+    }
+  },
   "exceptions": {
     "cannot_verify_site_identity": {
       "message": "Unable to verify the current UniFi site identity. Setup will retry."

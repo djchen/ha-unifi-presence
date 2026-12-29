@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 
 from custom_components.unifi_presence.const import CONF_SITE, CONF_SITE_ID_MIGRATION, DOMAIN
@@ -149,6 +150,8 @@ async def test_fetch_failure_cleanup(hass: HomeAssistant, failure, state, key):
         assert not await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is state
     assert entry.error_reason_translation_key == key
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"controller_unreachable_{entry.entry_id}")
+    assert (issue is not None) == isinstance(failure, TimeoutError)
     assert entry.unique_id == OLD_ID
     forward.assert_not_awaited()
     controller.start_websocket.assert_not_awaited()
