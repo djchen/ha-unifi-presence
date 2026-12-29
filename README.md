@@ -61,6 +61,8 @@ If the controller rejects your saved credentials, open the reauthentication noti
 
 UniFi Presence receives real-time client updates over a WebSocket (`sta:sync`). It also polls the controller over REST every five minutes by default. If the WebSocket disconnects, polling continues while the integration reconnects.
 
+If the controller is unreachable during setup, or a poll fails to reach it while the WebSocket is offline, a warning appears under **Settings** → **System** → **Repairs**. It clears automatically when setup succeeds, polling recovers, or the WebSocket delivers a new message.
+
 The away timer starts from the most recent `last_seen` timestamp UniFi reports. For example, if UniFi last saw your phone at 10:00:00 and the threshold is 60 seconds, the tracker changes to `not_home` at 10:01:00 unless a newer update arrives. It doesn't wait for the next poll.
 
 | Tracker state | What it means |

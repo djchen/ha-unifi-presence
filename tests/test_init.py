@@ -7,10 +7,11 @@ import aiounifi
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_USERNAME, EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import CONF_HOST, CONF_USERNAME, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_component import async_update_entity
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
@@ -42,6 +43,7 @@ from .conftest import (
     make_reconfigure_input,
 )
 from .test_coordinator_shutdown import assert_stopped
+from .websocket_helpers import block_websocket
 
 PATCH_CREATE_CONTROLLER = "custom_components.unifi_presence.coordinator.create_controller_for_params"
 
@@ -79,6 +81,64 @@ async def test_async_setup_entry(loaded_entry: MockConfigEntry, mock_controller:
     assert isinstance(entry.runtime_data.websocket, UnifiPresenceWebsocket)
     assert entry.runtime_data.controller is mock_controller
     mock_controller.start_websocket.assert_awaited_once_with()
+
+
+async def test_connection_issue_during_setup_retry(
+    hass: HomeAssistant, enable_custom_integrations: None, mock_controller: MagicMock
+) -> None:
+    """A login timeout leaves one warning until the entry loads."""
+    entry = _make_config_entry(hass)
+    issue_id = f"controller_unreachable_{entry.entry_id}"
+    registry = ir.async_get(hass)
+    with patch(PATCH_CREATE_CONTROLLER, side_effect=TimeoutError):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    issue = registry.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.config_entry_id == entry.entry_id
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert issue.translation_key == "controller_unreachable"
+    assert issue.translation_placeholders == {"title": entry.title, "host": entry.data[CONF_HOST]}
+
+    with patch(PATCH_CREATE_CONTROLLER, return_value=mock_controller):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_connection_issue_follows_poll_and_socket(
+    hass: HomeAssistant, enable_custom_integrations: None, mock_controller: MagicMock
+) -> None:
+    """A live socket covers a failing poll until it drops; either connection can recover."""
+    entry = _make_config_entry(hass)
+    issue_id = f"controller_unreachable_{entry.entry_id}"
+    registry = ir.async_get(hass)
+    started = block_websocket(mock_controller)
+    with patch(PATCH_CREATE_CONTROLLER, return_value=mock_controller):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    await asyncio.wait_for(started.wait(), timeout=1)
+    coordinator = entry.runtime_data
+    mock_controller.clients.update_mock.side_effect = aiounifi.NoPermission
+    await coordinator.async_refresh()
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+    mock_controller.clients.update_mock.side_effect = aiounifi.RequestError
+    await coordinator.async_refresh()
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    mock_controller.messages.new_data(b"frame")
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    await coordinator.async_refresh()
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    await coordinator.websocket.stop_and_wait()
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+
+    mock_controller.clients.update_mock.side_effect = None
+    await coordinator.async_refresh()
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    mock_controller.clients.update_mock.side_effect = TimeoutError
+    await coordinator.async_refresh()
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 @pytest.mark.parametrize("scheduled", [False, True])

@@ -13,7 +13,13 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.unifi_presence.coordinator import UnifiPresenceCoordinator
 
-from .conftest import _assert_session_cleanup, _attach_mock_session, _make_mock_client, make_mock_controller
+from .conftest import (
+    _assert_session_cleanup,
+    _attach_mock_session,
+    _make_mock_client,
+    add_mock_config_entry,
+    make_mock_controller,
+)
 
 
 @pytest.mark.parametrize("exception", [aiounifi.LoginRequired, aiounifi.Unauthorized])
@@ -110,12 +116,9 @@ async def test_coordinator_best_effort_clients_all_refresh_failure_uses_cached_d
     mock_coordinator_controller.clients_all.update_mock.assert_awaited_once_with()
 
 
-async def test_coordinator_initial_timeout_raises_update_failed(
-    hass: HomeAssistant,
-    coordinator_config_entry: MagicMock,
-) -> None:
+async def test_coordinator_initial_timeout_raises_update_failed(hass: HomeAssistant) -> None:
     """Test that timeouts during initial controller creation are transient failures."""
-    coordinator = UnifiPresenceCoordinator(hass, coordinator_config_entry)
+    coordinator = UnifiPresenceCoordinator(hass, add_mock_config_entry(hass))
     error = TimeoutError()
 
     with (

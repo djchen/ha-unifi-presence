@@ -6,12 +6,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
+import aiohttp
+import aiounifi
 from aiounifi.models.message import Message
 from aiounifi.models.site import Site
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -73,6 +76,7 @@ class UnifiPresenceCoordinator(DataUpdateCoordinator[UnifiPresenceData]):
         self._controller: Controller | None = None
         self._client_store_lock = asyncio.Lock()
         self.websocket: UnifiPresenceWebsocket | None = None
+        self._rest_unreachable = False
 
         self._tracked_macs = normalize_macs(config_entry.options.get(CONF_TRACKED_DEVICES, []))
         self._tracked_set: frozenset[str] = frozenset(self._tracked_macs)
@@ -119,6 +123,31 @@ class UnifiPresenceCoordinator(DataUpdateCoordinator[UnifiPresenceData]):
         return self._controller
 
     @callback
+    def async_set_connection_error(self, error: Exception | None) -> None:
+        """Record the result of a required request, excluding permission and login failures."""
+        self._rest_unreachable = isinstance(error, (TimeoutError, aiohttp.ClientError, aiounifi.RequestError))
+        self.async_sync_connection_issue()
+
+    @callback
+    def async_sync_connection_issue(self) -> None:
+        """Show a controller warning only while neither connection works."""
+        entry = self.config_entry
+        issue_id = f"controller_unreachable_{entry.entry_id}"
+        if self._stopping or not self._rest_unreachable or (self.websocket is not None and self.websocket.available):
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            config_entry_id=entry.entry_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="controller_unreachable",
+            translation_placeholders={"title": entry.title, "host": entry.data[CONF_HOST]},
+        )
+
+    @callback
     def _clear_heartbeat_check(self, *_: object) -> None:
         """Cancel pending local heartbeat expiry callbacks."""
         if self._cancel_heartbeat_check is not None:
@@ -142,6 +171,8 @@ class UnifiPresenceCoordinator(DataUpdateCoordinator[UnifiPresenceData]):
         """Stop producers, drain store operations, then release their controller."""
         await super().async_shutdown()
         if self.websocket is not None:
+            # Failed setup has no socket and keeps its warning across retries.
+            self.async_set_connection_error(None)
             await self.websocket.stop_and_wait()
 
         async with self._client_store_lock:
@@ -460,6 +491,7 @@ class UnifiPresenceCoordinator(DataUpdateCoordinator[UnifiPresenceData]):
             except UNIFI_AUTH_EXCEPTIONS as err:
                 self._raise_if_stopping()
                 if reauth_attempted:
+                    self.async_set_connection_error(None)
                     raise ConfigEntryAuthFailed(
                         translation_domain=DOMAIN,
                         translation_key="credentials_rejected",
@@ -471,6 +503,7 @@ class UnifiPresenceCoordinator(DataUpdateCoordinator[UnifiPresenceData]):
                 continue
             except UNIFI_COMMUNICATION_EXCEPTIONS as err:
                 self._raise_if_stopping()
+                self.async_set_connection_error(err)
                 raise UpdateFailed(
                     translation_domain=DOMAIN,
                     translation_key="cannot_connect",
@@ -478,8 +511,10 @@ class UnifiPresenceCoordinator(DataUpdateCoordinator[UnifiPresenceData]):
                 ) from err
 
             self._raise_if_stopping()
-            if reauth_attempted and self.websocket is not None:
-                self.websocket.restart_with_current_controller()
+            if self.websocket is not None:
+                self.async_set_connection_error(None)
+                if reauth_attempted:
+                    self.websocket.restart_with_current_controller()
 
             return controller
 

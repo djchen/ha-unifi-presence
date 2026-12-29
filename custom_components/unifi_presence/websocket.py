@@ -33,11 +33,13 @@ class UnifiPresenceWebsocket:
         hass: HomeAssistant,
         get_api: Callable[[], Controller | None],
         on_message: Callable[[Message], None],
+        on_availability_changed: CALLBACK_TYPE | None = None,
     ) -> None:
         """Initialize the WebSocket manager."""
         self.hass = hass
         self._get_api = get_api
         self._on_message = on_message
+        self._on_availability_changed = on_availability_changed
 
         self.ws_task: asyncio.Task[None] | None = None
         self._cancel_retry: CALLBACK_TYPE | None = None
@@ -48,6 +50,15 @@ class UnifiPresenceWebsocket:
         self.available = False
         self._stopped = False
         self._retry_delay = RETRY_TIMER
+
+    @callback
+    def _set_available(self, available: bool) -> None:
+        """Report the first frame and loss of a live connection."""
+        if self.available == available:
+            return
+        self.available = available
+        if self._on_availability_changed is not None:
+            self._on_availability_changed()
 
     @callback
     def start(self) -> None:
@@ -102,7 +113,7 @@ class UnifiPresenceWebsocket:
     def stop(self, *_: object) -> None:
         """Stop WebSocket connection."""
         self._stopped = True
-        self.available = False
+        self._set_available(False)
 
         self._clear_retry()
         self._clear_watchdog()
@@ -184,7 +195,7 @@ class UnifiPresenceWebsocket:
             return
 
         self._clear_watchdog()
-        self.available = False
+        self._set_available(False)
         self._schedule_retry()
 
     @contextmanager
@@ -237,7 +248,7 @@ class UnifiPresenceWebsocket:
         if self._stopped or self.available:
             return
 
-        self.available = True
+        self._set_available(True)
         self._retry_delay = RETRY_TIMER
         self._clear_retry()
 
@@ -285,7 +296,7 @@ class UnifiPresenceWebsocket:
             return
 
         self._clear_retry()
-        self.available = False
+        self._set_available(False)
 
         self._start_reconnect_task(self._async_restart_runner)
 
@@ -296,7 +307,7 @@ class UnifiPresenceWebsocket:
             return
 
         self._clear_retry()
-        self.available = False
+        self._set_available(False)
 
         async def _do_reconnect() -> None:
             api = self._get_api()
