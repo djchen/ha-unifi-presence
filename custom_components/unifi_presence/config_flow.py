@@ -22,7 +22,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
 )
-from homeassistant.helpers.typing import UNDEFINED
+from homeassistant.helpers.typing import Undefined
 
 from .const import (
     CONF_AWAY_SECONDS,
@@ -412,8 +412,8 @@ class UnifiPresenceConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_update_reload_and_abort(
             reconfigure_entry,
-            unique_id=UNDEFINED if deferred else self._site_id,
-            reason="settings_saved_reload_scheduled" if deferred else UNDEFINED,
+            unique_id=Undefined if deferred else self._site_id,
+            reason="settings_saved_reload_scheduled" if deferred else Undefined,
             title=f"{site_title(site)} ({self._host})",
             data_updates={
                 CONF_HOST: self._host,
